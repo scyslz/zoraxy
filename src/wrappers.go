@@ -51,9 +51,9 @@ type TrafficMapUpstream struct {
 
 // TrafficMapProxy represents a proxy rule node for the traffic flow diagram
 type TrafficMapProxy struct {
-	Domain       string               `json:"domain"`
-	Disabled     bool                 `json:"disabled"`
-	RequestCount int                  `json:"requestCount"`
+	Domain       string                `json:"domain"`
+	Disabled     bool                  `json:"disabled"`
+	RequestCount int                   `json:"requestCount"`
 	Upstreams    []*TrafficMapUpstream `json:"upstreams"`
 }
 
@@ -61,32 +61,6 @@ type TrafficMapProxy struct {
 type TrafficMapData struct {
 	Proxies       []*TrafficMapProxy `json:"proxies"`
 	TotalRequests int64              `json:"totalRequests"`
-}
-
-// lookupRuleCount returns today's request count for a proxy rule. Downstream
-// stats are keyed by the real request host (e.g. 219-40000.ez.213470.xyz),
-// while a wildcard rule is stored as *.ez.213470.xyz; an exact lookup would
-// always be zero there, so sum every host matching the rule's pattern.
-func lookupRuleCount(m *sync.Map, pattern string) int {
-	if !strings.ContainsAny(pattern, "*?[") {
-		if v, ok := m.Load(pattern); ok {
-			if count, ok := v.(int); ok {
-				return count
-			}
-		}
-		return 0
-	}
-	total := 0
-	m.Range(func(key, value interface{}) bool {
-		host, _ := key.(string)
-		if match, err := filepath.Match(pattern, host); err == nil && match {
-			if count, ok := value.(int); ok {
-				total += count
-			}
-		}
-		return true
-	})
-	return total
 }
 
 // HandleTrafficMapData returns all proxy rules with per-rule and per-upstream
@@ -98,7 +72,9 @@ func HandleTrafficMapData(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Helper to look up today's request count for a given key
-	lookupCount := func(m *sync.Map, key string) int {
+	lookupCount := func(m interface {
+		Load(key interface{}) (interface{}, bool)
+	}, key string) int {
 		if v, ok := m.Load(key); ok {
 			if count, ok := v.(int); ok {
 				return count
@@ -112,7 +88,7 @@ func HandleTrafficMapData(w http.ResponseWriter, r *http.Request) {
 		proxyNode := &TrafficMapProxy{
 			Domain:       ep.RootOrMatchingDomain,
 			Disabled:     ep.Disabled,
-			RequestCount: lookupRuleCount(statisticCollector.DailySummary.DownstreamHostnames, ep.RootOrMatchingDomain),
+			RequestCount: lookupCount(statisticCollector.DailySummary.ProxyRules, ep.RootOrMatchingDomain),
 			Upstreams:    []*TrafficMapUpstream{},
 		}
 
@@ -253,10 +229,17 @@ func GetUptimeTargetsFromReverseProxyRules(dp *dynamicproxy.Router) []*uptime.Ta
 				ProxyType:         uptime.ProxyType_Host,
 				SkipTlsValidation: origin.SkipCertValidations,
 				HealthCheckURI:    target.UptimeMonitorURI,
+				CheckMethod:       target.UptimeMonitorMethod,
+				CheckInterval:     target.UptimeMonitorInterval,
+				MaxRecords:        target.UptimeMonitorMaxRecords,
 			})
 
 			//Add each virtual directory into the list
 			for _, vdir := range target.VirtualDirectories {
+				if vdir.BlockAccess {
+					//Blocked vdir has no upstream to monitor
+					continue
+				}
 				url := "http://" + vdir.Domain
 				protocol := "http"
 				if origin.RequireTLS {
@@ -272,6 +255,9 @@ func GetUptimeTargetsFromReverseProxyRules(dp *dynamicproxy.Router) []*uptime.Ta
 					ProxyType:         uptime.ProxyType_Vdir,
 					SkipTlsValidation: origin.SkipCertValidations,
 					HealthCheckURI:    target.UptimeMonitorURI,
+					CheckMethod:       target.UptimeMonitorMethod,
+					CheckInterval:     target.UptimeMonitorInterval,
+					MaxRecords:        target.UptimeMonitorMaxRecords,
 				})
 
 			}
