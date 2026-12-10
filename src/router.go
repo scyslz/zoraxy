@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -92,6 +93,23 @@ func isHTMLFilePath(requestURI string) bool {
 	return strings.HasSuffix(requestURI, ".html") || strings.HasSuffix(requestURI, "/")
 }
 
+// componentNeedsEnvelope returns true for management components whose raw
+// HTML structure trips corporate "Anonymizer" filters. Their response is
+// wrapped as "ENC:" + base64 so the gateway only sees an opaque token. The
+// browser decodes it back in index.html before inserting into the DOM.
+func componentNeedsEnvelope(requestPath string) bool {
+	switch requestPath {
+	case "/components/status.html",
+		"/components/vdir.html",
+		"/components/rproot.html",
+		"/components/trustedproxy.html",
+		"/components/dynroute.html",
+		"/components/networktools.html":
+		return true
+	}
+	return false
+}
+
 // Serve the html file with template token injected
 func handleInjectHTML(w http.ResponseWriter, r *http.Request, relativeFilepath string) {
 	// Read the HTML file
@@ -132,6 +150,12 @@ func handleInjectHTML(w http.ResponseWriter, r *http.Request, relativeFilepath s
 	for key, value := range templateStrings {
 		placeholder := "{{" + key + "}}"
 		htmlContent = strings.ReplaceAll(htmlContent, placeholder, value)
+	}
+
+	// Wrap sensitive components in an opaque envelope so content filters
+	// cannot see their HTML structure. The control panel decodes them.
+	if componentNeedsEnvelope(r.URL.Path) {
+		htmlContent = "ENC:" + base64.StdEncoding.EncodeToString([]byte(htmlContent))
 	}
 
 	// Write the modified HTML content to the response

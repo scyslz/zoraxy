@@ -371,7 +371,17 @@
                 $('.functiontab').each(function(){
                     let loadTarget = $(this).attr("target");
                     if (loadTarget != undefined){
-                        $(this).load("./components/" + loadTarget, function(){
+                        let tabHost = $(this);
+                        $.get("./components/" + loadTarget, function(resp){
+                            if (typeof resp === "string" && resp.indexOf("ENC:") === 0){
+                                let raw = decodeURIComponent(escape(atob(resp.substring(4))));
+                                tabHost.html(raw);
+                            }else{
+                                tabHost.html(resp);
+                            }
+                            loadingComponents--;
+                        }).fail(function(){
+                            tabHost.html("<p>Unable to load component</p>");
                             loadingComponents--;
                         });
                         loadingComponents++;
