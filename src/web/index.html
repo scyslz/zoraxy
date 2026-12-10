@@ -6,9 +6,24 @@
         <meta charset="UTF-8">
         <meta name="theme-color" content="#4b75ff">
         <meta name="zoraxy.csrf.Token" content="{{.csrfToken}}">
-        <!-- Resolve all relative asset URLs from the site root so the control
-             panel also works behind a dynamic-route prefix such as /_proxy. -->
-        <base href="/">
+        <!-- Dynamic-route prefix support: when the panel is served through a
+             prefix (e.g. /_proxy), every relative asset and absolute /api/*
+             request must carry that prefix. Detect it before any other script. -->
+        <script>
+        (function(){
+            var p = window.location.pathname || "/";
+            var prefix = "";
+            // A bare "/" or a direct file path means no routing prefix.
+            if (p !== "/" && !/\.html?$/.test(p)) {
+                prefix = p.replace(/\/+$/, "");
+            }
+            window.__ZORAXY_PREFIX__ = prefix;
+            var base = document.createElement("base");
+            // Relative assets resolve under the prefix; when no prefix, use "/".
+            base.href = (prefix || "") + "/";
+            document.head.insertBefore(base, document.head.firstChild);
+        })();
+        </script>
         <link rel="icon" type="image/png" href="./favicon.png" />
         <title>Control Panel | Zoraxy</title>
         <link rel="stylesheet" href="script/semantic/semantic.min.css">
@@ -494,7 +509,7 @@
                 $.get("/api/auth/logout", function(response) {
                     if (response === "OK") {
                         setTimeout(function(){
-                            window.location.href = "/login.html";
+                            window.location.href = (window.__ZORAXY_PREFIX__ || "") + "/login.html";
                         }, 300);
                     }
                 });
