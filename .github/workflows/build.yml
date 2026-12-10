@@ -1,10 +1,12 @@
-name: Build binaries on push
+name: Build binaries (linux/amd64 + linux/arm64)
 
 on:
   push:
     branches: [ main, 'feat/**' ]
   workflow_dispatch:
 
+# Only one build per ref at a time; a new push cancels the previous one.
+# This prevents concurrent runs from racing over the same artifact names.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -19,16 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: linux,   arch: amd64 }
-          - { os: linux,   arch: '386' }
-          - { os: linux,   arch: arm,    goarm: '6' }
-          - { os: linux,   arch: arm64 }
-          - { os: linux,   arch: mipsle }
-          - { os: linux,   arch: riscv64 }
-          - { os: windows, arch: amd64 }
-          - { os: freebsd, arch: amd64 }
-          - { os: darwin,  arch: amd64 }
-          - { os: darwin,  arch: arm64 }
+          - { arch: amd64 }
+          - { arch: arm64 }
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -39,29 +33,26 @@ jobs:
           go-version-file: src/go.mod
           cache-dependency-path: src/go.sum
 
-      - name: Build binary (${{ matrix.os }}/${{ matrix.arch }})
+      - name: Build binary (linux/${{ matrix.arch }})
         working-directory: src
         env:
-          GOOS: ${{ matrix.os }}
+          GOOS: linux
           GOARCH: ${{ matrix.arch }}
-          GOARM: ${{ matrix.goarm }}
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          suffix=""
-          [ "$GOOS" = "windows" ] && suffix=".exe"
-          out="zoraxy_${GOOS}_${GOARCH}${suffix}"
+          out="zoraxy_linux_${{ matrix.arch }}"
           mkdir -p ../artifacts
-          GOROOT_FINAL=Git/ go build -trimpath -ldflags "-s -w" -o "../artifacts/${out}" .
+          go build -trimpath -ldflags "-s -w" -o "../artifacts/${out}" .
           cd ../artifacts
           sha256sum "${out}" > "${out}.sha256"
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zoraxy-${{ matrix.os }}-${{ matrix.arch }}
+          name: zoraxy-linux-${{ matrix.arch }}
           path: |
-            artifacts/zoraxy_${{ matrix.os }}_${{ matrix.arch }}*
+            artifacts/zoraxy_linux_${{ matrix.arch }}*
           if-no-files-found: error
           retention-days: 14
 
@@ -77,7 +68,6 @@ jobs:
           cp -r src/web/. artifacts/bundle/web/
           cd artifacts/bundle
           tar -czf ../web.tar.gz web/
-          rm -rf web
           cd ..
           sha256sum web.tar.gz > web.tar.gz.sha256
       - name: Upload web artifact
