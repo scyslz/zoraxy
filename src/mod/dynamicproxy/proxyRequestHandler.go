@@ -167,7 +167,7 @@ func (h *ProxyHandler) hostRequest(w http.ResponseWriter, r *http.Request, targe
 	// statistics) has already run in ServeHTTP just like a static host.
 	if target.DynamicRoute {
 		if h.Parent.DynamicRouteResolver == nil {
-			serveProxyRequestError(w, 503, h.Parent, ErrorTemplateRPError)
+			serveProxyRequestError(w, 503, h.Parent, errorpage.ActionProxyError)
 			h.Parent.logRequest(r, false, 503, "dynamic-host", reqHostname, "", target)
 			return
 		}
@@ -175,7 +175,7 @@ func (h *ProxyHandler) hostRequest(w http.ResponseWriter, r *http.Request, targe
 		if err != nil || resolved == nil || resolved.Handler == nil {
 			h.Parent.Option.Logger.PrintAndLog("dynroute",
 				"Dynamic route resolve failed for "+reqHostname+" (rule "+target.DynamicRouteRuleID+")", err)
-			serveProxyRequestError(w, 502, h.Parent, ErrorTemplateRPError)
+			serveProxyRequestError(w, 502, h.Parent, errorpage.ActionProxyError)
 			h.Parent.logRequest(r, false, 502, "dynamic-host", reqHostname, "", target)
 			return
 		}
